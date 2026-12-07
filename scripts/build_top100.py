@@ -196,6 +196,36 @@ def page(scan: dict, preview: dict | None = None) -> str:
 """
 
 
+def _fill_link_slot(path: Path, content: str) -> None:
+    if not path.is_file():
+        return
+    text = path.read_text(encoding="utf-8")
+    before, start, remainder = text.partition("<!-- top-100:start -->")
+    _, end, after = remainder.partition("<!-- top-100:end -->")
+    if start and end:
+        path.write_text(before + start + content + end + after, encoding="utf-8")
+
+
+def _link_from_published_pages(site: Path, grid: dict | None) -> None:
+    """Fill the optional links only after publishing the top-100 page."""
+    projects = site / "python-3.15" / "index.html"
+    link = '<a href="top-100/">Top 100 PyPI packages on Python 3.15</a>'
+    if grid is not None:
+        alt = html.escape(grid["headline"], quote=True)
+        figure = (
+            '<figure class="share-grid"><a href="top-100/">'
+            f'<img src="top-100.png" alt="{alt}" width="1280" height="640">'
+            '</a></figure>'
+        )
+    else:
+        figure = f"<p>{link}</p>"
+    _fill_link_slot(projects, figure)
+    links = (' · <a href="python-3.15/">Python 3.15 projects</a>'
+             if projects.is_file() else "")
+    links += ' · <a href="python-3.15/top-100/">Top 100 PyPI packages on Python 3.15</a>'
+    _fill_link_slot(site / "index.html", links)
+
+
 def build(coverage_path: Path, site: Path, drawn: Path | None = None) -> Path:
     """Publish the grid and its page into site. drawn is the cards job's output folder; without a drawn card that
     checks out against this data, the page publishes without the image."""
@@ -223,6 +253,7 @@ def build(coverage_path: Path, site: Path, drawn: Path | None = None) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "index.html"
     path.write_text(page(scan, preview), encoding="utf-8")
+    _link_from_published_pages(site, preview)
     build_campaigns.add_to_sitemap(site, [URL])
     return path
 

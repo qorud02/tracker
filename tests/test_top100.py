@@ -162,6 +162,36 @@ class PageTests(unittest.TestCase):
         data = scan([package(i, f"pkg-{i:03d}") for i in range(1, 101)])
         self.assertIn("None: all 100 of the top 100 ship", build_top100.page(data))
 
+    def test_optional_links_only_after_the_grid_page_is_published(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            site = root / "_site"
+            projects = site / "python-3.15" / "index.html"
+            projects.parent.mkdir(parents=True)
+            home = site / "index.html"
+            home.write_text((ROOT / "site" / "index.html").read_text(encoding="utf-8"), encoding="utf-8")
+            projects.write_text("<main><!-- top-100:start --><!-- top-100:end --></main>", encoding="utf-8")
+            coverage = root / "coverage.json"
+            coverage.write_text("{}", encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                build_top100.build(coverage, site)
+            for page in (home, projects):
+                self.assertNotIn("top-100/", page.read_text(encoding="utf-8"))
+
+            coverage.write_text(json.dumps(top100_scan()), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                build_top100.build(coverage, site)
+            self.assertIn('href="python-3.15/">Python 3.15 projects</a> · <a href="python-3.15/top-100/">',
+                          home.read_text(encoding="utf-8"))
+            self.assertIn('href="top-100/"', projects.read_text(encoding="utf-8"))
+            self.assertNotIn('src="top-100.png"', projects.read_text(encoding="utf-8"))
+
+            build_top100._link_from_published_pages(site, build_top100.card(top100_scan()))
+            text = projects.read_text(encoding="utf-8")
+            self.assertIn('<figure class="share-grid"><a href="top-100/">', text)
+            self.assertIn('<img src="top-100.png" alt="97 of the top 100 PyPI packages ship Python 3.15 wheels"', text)
+            self.assertEqual(1, text.count('href="top-100/"'))
+
     def test_build_publishes_the_checked_grid_and_the_page(self):
         if FONTS is None:
             self.skipTest(SKIP)

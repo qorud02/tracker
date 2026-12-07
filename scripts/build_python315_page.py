@@ -745,6 +745,7 @@ def page(data: dict, preview: dict | None = None, pages: frozenset[str] = frozen
     n = numbers(data)
     name, many = top_blocker(data)
     content = (
+        '<!-- top-100:start --><!-- top-100:end -->'
         f'<section aria-labelledby="blocked"><h2 id="blocked">Still blocked on Python {e(data["python"])}</h2>'
         f"<p>{n['blocked']:,} projects, {n['everywhere']:,} of them on all three platforms. <strong>Blocked by</strong> "
         "lists every package uv found no wheel for, each named in uv's own error and checked again with "
