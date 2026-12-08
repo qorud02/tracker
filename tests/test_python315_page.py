@@ -1008,3 +1008,29 @@ def test_committed_ranking_only_ranks_missing_wheels():
 
 def build_pages_canonical(name):
     return page_mod.build_pages.canonical(name)
+
+def test_area_pages_partition_the_committed_snapshot_and_link_back(tmp_path):
+    data = json.loads(DATA.read_text(encoding="utf-8"))
+    assert {p["area"] for p in data["projects"]} == set(page_mod.AREAS)
+    main = page_mod.build(DATA, tmp_path)
+    home = main.read_text(encoding="utf-8")
+    assert 'aria-current="page">All projects' in home
+    for area, label in page_mod.AREAS.items():
+        assert f'href="{area}/"' in home
+        output = (main.parent / area / "index.html").read_text(encoding="utf-8")
+        assert f'href="../{area}/" aria-current="page">{label}' in output
+        assert f'{page_mod.URL}{area}/' in output
+        assert 'href="../#method"' in output
+        for project in data["projects"]:
+            assert (f'href="../p/{project["repo"]}/"' in output) == (project["area"] == area)
+        check_tables(output)
+
+
+def test_partly_classified_or_invalid_data_does_not_lose_projects():
+    data = sample()
+    data["projects"][0]["area"] = "ai"
+    data["projects"][1]["area"] = []
+    errors = page_mod.check(data)
+    assert any("projects[1].area " in e for e in errors)
+    assert any("projects[2].area " in e for e in errors)
+    assert not any("projects[0].area " in e for e in errors)
