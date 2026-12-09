@@ -103,6 +103,13 @@ jobs:
         continue-on-error: true
         timeout-minutes: 5
         run: uv run --no-project --with "$WHEELGAP_INSTALL" python scripts/scan_issues.py data/coverage.json
+      - name: Look for Python 3.16 wheels in the top packages
+        # Extra data (#326): the latest release of each of the top 100 packages with compiled wheels, matched against
+        # Python 3.16 by wheelgap's tag rules (about 100 PyPI lookups and one to python.org). If it fails or PyPI is
+        # slow, the previous data/python-3.16.json stays and the night's scan is still published.
+        continue-on-error: true
+        timeout-minutes: 5
+        run: uv run --no-project --with "$WHEELGAP_INSTALL" python scripts/scan_python316.py data/coverage.json data/python-3.16.json
       - name: Update history
         run: python3 scripts/update_history.py data/coverage.json data/history.json
       - name: Record the wheels gained and lost
@@ -127,6 +134,7 @@ jobs:
             data/history.json
             data/changes.json
             data/drops.json
+            data/python-3.16.json
             data/campaigns/
 
   pip-check:
@@ -265,6 +273,16 @@ jobs:
               echo "::warning::Not committing lockdown.json: it failed scripts/check_lockdown.py"
             fi
           fi
+          # The Python 3.16 file comes from the scan job, which ran third-party code: commit it only if it has exactly the
+          # shape scan_python316.py writes (stdlib check, size cap). Otherwise the previous one stays.
+          if [ -f data/python-3.16.json ] && [ ! -L data/python-3.16.json ]; then
+            if python3 scripts/build_python316_page.py --check data/python-3.16.json; then
+              git add data/python-3.16.json
+            else
+              echo "::warning::Not committing python-3.16.json: it failed build_python316_page.py --check"
+              git checkout -- data/python-3.16.json
+            fi
+          fi
           # Baselines: the artifact comes from a job that ran third-party code, so undo any change to the
           # committed ones and add only new files named data/campaigns/<campaign id>.json.
           if [ -n "$(git ls-files data/campaigns)" ]; then git checkout -- data/campaigns; fi
@@ -287,8 +305,9 @@ jobs:
 
   cards:
     # Extra: the link preview images (og:image) of the Windows on ARM, free-threaded, Platform history and Python 3.15
-    # pages, of each project's page under python-3.15/p/, of the top-100 readiness grid (python-3.15/top-100), and of
-    # the top 500 package pages (p/NAME/, about 620 PNGs in all, under a minute), drawn by
+    # pages, of each project's page under python-3.15/p/ and each most-wanted package's page under
+    # python-3.15/most-wanted/, of the top-100 readiness grids (python-3.15/top-100, platforms/free-threaded/top-100,
+    # platforms/windows-arm/top-100), and of the top 500 package pages (p/NAME/, about 640 PNGs in all, under a minute), drawn by
     # scripts/share_cards.py from the same data and functions as the pages. Drawing runs third-party code (Pillow),
     # so it's a job of its own with a read-only token, like the scan, and publish copies a card in only after checking
     # it (a 1280x640 PNG, drawn from the numbers publish itself computes). Whatever happens here the site publishes;
@@ -394,6 +413,17 @@ jobs:
           if ! python3 scripts/build_blockers.py data/coverage.json _site/data/blockers.json; then
             echo "::warning::build_blockers failed, so the home page's blocking-the-most-installs card and the platform pages' section are empty this time"
           fi
+          # Extra page, from this scan's data/coverage.json (no network): the free-threaded (3.14t) top-100 grid, like the
+          # 3.15 one below. Before the free-threaded page, which links it only if it was built: a failed build warns and
+          # the grid simply isn't published this time.
+          if ! python3 scripts/build_top100.py data/coverage.json _site "$RUNNER_TEMP/cards" --python 3.14t --page platforms/free-threaded/top-100; then
+            echo "::warning::build_top100 failed, so the free-threaded top-100 page isn't published this time"
+          fi
+          # The same for Windows on ARM (one platform, Python 3.15), before the Windows on ARM page, which links it
+          # only if it was built.
+          if ! python3 scripts/build_top100.py data/coverage.json _site "$RUNNER_TEMP/cards" --python 3.15 --platform win-arm64 --page platforms/windows-arm/top-100; then
+            echo "::warning::build_top100 failed, so the Windows on ARM top-100 page isn't published this time"
+          fi
           # Extra page, from the committed data/upstream-fixes-freethreaded.json (upstream-fixes.yml refreshes it weekly;
           # this never fetches), the lab's data/builds.json and the proofs. First of the three it's linked from (the
           # Windows on ARM, history and platform pages link it only if it was built): a malformed file warns and leaves
@@ -414,6 +444,11 @@ jobs:
           # the download ranks the project cards and share links name blockers in.
           if ! python3 scripts/build_python315_page.py data/python-3.15-projects.json _site data/coverage.json; then
             echo "::warning::build_python315_page failed, so the Python 3.15 projects page isn't published this time"
+          fi
+          # Extra page, from the committed data/python-3.16.json (the scan job's Python 3.16 pass; this never fetches):
+          # which top packages already ship Python 3.16 wheels. A malformed file warns and leaves it out.
+          if ! python3 scripts/build_python316_page.py data/python-3.16.json _site; then
+            echo "::warning::build_python316_page failed, so the Python 3.16 page isn't published this time"
           fi
           # Extra page, from this scan's data/coverage.json (no network): the top-100 readiness grid and the page
           # listing the packages that aren't ready. After the share cards are installed, since the page names the
