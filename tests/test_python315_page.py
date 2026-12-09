@@ -1354,6 +1354,8 @@ def test_area_pages_partition_the_committed_snapshot_and_link_back(tmp_path):
         assert f'href="../{area}/" aria-current="page">{label}' in output
         assert f'{page_mod.URL}{area}/' in output
         assert 'href="../#method"' in output
+        for section in ("blocked", "working"):  # the main page's sections, as it marks them up
+            assert f'<section aria-labelledby="{section}"><h2 id="{section}">' in output
         for project in data["projects"]:
             assert (f'href="../p/{project["repo"]}/"' in output) == (project["area"] == area)
         check_tables(output)

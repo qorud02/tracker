@@ -977,12 +977,13 @@ def area_page(data: dict, area: str) -> str:
     title = f"{label} project wheel readiness on Python {version}"
     summary = f"{blocked_total} of {total} {label} projects are blocked on Python {version} on at least one checked platform."
     parts = [area_navigation(area)]
-    for count, caption, table in (
-        (blocked_total, "Still blocked", _blocked_table),
-        (total - blocked_total, "Installing from wheels", _working_table),
+    # The main page's section headings, ids and status-pill key, so an area page reads as the same page, filtered.
+    for key, caption, count, table, note in (
+        ("blocked", f"Still blocked on Python {version}", blocked_total, _blocked_table, f"<p>{PILLS}</p>"),
+        ("working", f"Installing from wheels on Python {version}", total - blocked_total, _working_table, ""),
     ):
-        parts.append(f"<section><h2>{caption}</h2>")
-        parts.append(table(filtered, "../") if count else "<p>No projects in this group.</p>")
+        parts.append(f'<section aria-labelledby="{key}"><h2 id="{key}">{caption}</h2>')
+        parts.append(note + table(filtered, "../") if count else "<p>No projects in this group.</p>")
         parts.append("</section>")
     parts.append('<p><a href="../#method">How the projects were checked</a></p>')
     return _snapshot_page(data, title, title, summary, "".join(parts), f"{URL}{area}/", "../../", None)
